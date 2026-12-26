@@ -1,0 +1,33 @@
+name: DobroPozhalovatDomoy
+version: ${project.version}
+main: dev.morty.dobro.DobroPlugin
+api-version: '1.21'
+author: morty517
+description: Сервак, где ВСЁ ПРОСТО УЖАСНО. Добро пожаловать ДОМОЙ.
+commands:
+  find_this_parcel:
+    description: Признать поражение и телепортироваться к посылке (только в BABY MODE)
+    usage: /find_this_parcel
+    permission: dobro.play
+  unfind_this_parcel:
+    description: Вернуться с посылкой на кассу
+    usage: /unfind_this_parcel
+    permission: dobro.play
+  pvz:
+    description: Смена в ПВЗ (нормальная мини-игра)
+    usage: /pvz [leave]
+    permission: dobro.play
+  world:
+    description: Телепорт по локациям ада (кидает в спектатора)
+    usage: /world <ochered|domoy|turma|sklad|tualety|kozel|wc|titry|pvz|main> [игрок]
+    aliases: [dworld]
+    permission: dobro.admin
+  dobro:
+    description: Админка ада
+    usage: /dobro <stage|rebuild|info|dump>
+    permission: dobro.admin
+permissions:
+  dobro.play:
+    default: true
+  dobro.admin:
+    default: op
