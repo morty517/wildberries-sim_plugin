@@ -136,6 +136,19 @@ public final class PvzGame implements Listener {
             for (ItemStack it : inv.addItem(new ItemStack(Material.EMERALD, Math.min(64, left))).values()) w.dropItem(b.cash().getLocation().add(0.5, 1.2, 1.2), it).setUnlimitedLifetime(true);
         updateCash();
     }
+    /** Табличка автора постройки: снаружи на боковой стене, справа от входа, если смотреть с улицы. Ставится заново, если её нет (например, после перестройки). */
+    private void placeAuthorSign() {
+        Block bl = w.getBlockAt(6, PvzBuild.Y + 3, 21);
+        if (bl.getType() != Material.PALE_OAK_WALL_SIGN) bl.setBlockData(Bukkit.createBlockData("minecraft:pale_oak_wall_sign[facing=west]"), false);
+        if (!(bl.getState() instanceof org.bukkit.block.Sign sign)) return;
+        String[] t = {"==--==^^==--==", "Pick-up Point", "by ItsLittleRen", "--- (Snezhf) ---"};
+        var side = sign.getSide(org.bukkit.block.sign.Side.FRONT);
+        for (int i = 0; i < 4; i++) side.line(i, Component.text(t[i]));
+        side.setColor(org.bukkit.DyeColor.PURPLE);
+        side.setGlowingText(true);
+        sign.setWaxed(true);
+        sign.update(true, false);
+    }
     private void placeCash() {
         if (cashInv() == null) {
             b.cash().setBlockData(Bukkit.createBlockData("minecraft:barrel[facing=south]"), false);
@@ -550,7 +563,7 @@ public final class PvzGame implements Listener {
         landed(u, it.getItemStack().getAmount());
         bankAdd(u, it.getItemStack().getAmount());
     }
-    /** Пылесос: все изумруды с пола. Выплаты — хозяевам, остальные — тому, кто пылесосил (из консоли — в кассу). */
+    /** Пылесос: все изумруды с пола. Выплаты — хозяевам, остальные — тому, кто пылесосил (из консоли — поровну всем, кто на смене). */
     String vacuum(Player who, boolean payoutsOnly) {
         long sum = 0; int n = 0, loose = 0;
         for (Payout x : payouts) { bankAdd(x.owner, x.left); landed(x.owner, x.left); sum += x.left; }
@@ -565,7 +578,11 @@ public final class PvzGame implements Listener {
             sum += k; n++;
             it.remove();
         }
-        if (loose > 0) { if (who != null) bankAdd(who.getUniqueId(), loose); else cashAdd(loose); }
+        if (loose > 0) {       // из консоли — поровну на счета тех, кто на смене; если никого, то первому из работников
+            List<UUID> to = who != null ? List.of(who.getUniqueId()) : !players().isEmpty() ? players().stream().map(Player::getUniqueId).toList() : members.stream().limit(1).toList();
+            if (to.isEmpty()) cashAdd(loose);
+            for (int i = 0; i < to.size(); i++) bankAdd(to.get(i), loose / to.size() + (i < loose % to.size() ? 1 : 0));
+        }
         save();
         return "Пылесос собрал " + sum + " изумрудов, убрал куч: " + n;
     }
@@ -1859,6 +1876,7 @@ public final class PvzGame implements Listener {
         });
         statics.add(board);
         placeCash();
+        placeAuthorSign();
         casino.build();
         booze.build();
         spawnHelpers();
