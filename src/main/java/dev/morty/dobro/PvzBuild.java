@@ -84,6 +84,7 @@ public final class PvzBuild {
     // ---- через дорогу: казино и алкомаркет ----
     public static final int CX0 = 0, CX1 = 16, CZ0 = -14, CZ1 = 1;           // наружные стены казино
     public static final int MX0 = 16, MX1 = 25, MZ0 = -7;                    // алкомаркет, западная стена общая с казино
+    public static final int BX0 = -10, BX1 = 0, BZ0 = -7;                    // банк, восточная стена общая с казино
     public static final int[] MACHINE_Z = {-2, -5, -8, -11};
     public static final int TX0 = 5, TX1 = 11, TZ0 = -9, TZ1 = -7;           // стол рулетки
     public static final int[] CASH = {10, OY + 1, 20};                       // касса под стойкой, крышкой к персоналу
@@ -91,6 +92,25 @@ public final class PvzBuild {
     public Block cash() { return w.getBlockAt(CASH[0], CASH[1], CASH[2]); }
     public boolean isCash(Block bl) { return bl.getWorld().equals(w) && bl.getX() == CASH[0] && bl.getY() == CASH[1] && bl.getZ() == CASH[2]; }
     public static boolean isRouletteTable(Block bl) { return bl.getY() == Y && bl.getX() >= TX0 && bl.getX() <= TX1 && bl.getZ() >= TZ0 && bl.getZ() <= TZ1; }
+    /** Банк к западу от казино и кусок улицы перед ним. Соседей не трогает. */
+    public void buildBank() {
+        fill(BX0 - 1, OY - 1, BZ0 - 1, BX1 - 1, CEIL + 4, 2, Material.AIR);
+        for (int x = BX0 - 1; x <= -2; x++) {
+            for (int z = 3; z <= 12; z++) if (w.getBlockAt(x, OY, z).getType().isAir()) set(x, OY, z, z == 8 && Math.floorMod(x, 3) == 0 ? Material.WHITE_CONCRETE : Material.GRAY_CONCRETE);
+            for (int z = 13; z <= 14; z++) if (w.getBlockAt(x, OY, z).getType().isAir()) set(x, OY, z, Material.SMOOTH_STONE);
+        }
+        for (int x = BX0 - 1; x <= -1; x++) set(x, OY, 2, Material.SMOOTH_STONE);
+        fill(BX0, OY, BZ0, BX1 - 1, CEIL, CZ1, Material.SMOOTH_QUARTZ);
+        fill(BX0 + 1, Y, BZ0 + 1, BX1 - 1, CEIL - 1, CZ1 - 1, Material.AIR);
+        for (int x = BX0 + 1; x < BX1; x++) for (int z = BZ0 + 1; z < CZ1; z++) {
+            set(x, OY, z, ((x + z) & 1) == 0 ? Material.GREEN_CONCRETE : Material.SMOOTH_STONE);
+            if (Math.floorMod(x, 4) == 2 && Math.floorMod(z, 3) == 1) set(x, CEIL, z, Material.SEA_LANTERN);
+        }
+        for (int x : new int[]{BX0, -7, -4, -1}) fill(x, OY, CZ1, x, CEIL, CZ1, Material.QUARTZ_PILLAR);
+        fill(-6, Y, CZ1, -5, Y + 2, CZ1, Material.AIR);
+        fill(-9, Y + 1, CZ1, -8, Y + 2, CZ1, Material.GREEN_STAINED_GLASS);
+        fill(BX0 + 1, Y, BZ0 + 4, BX1 - 1, Y, BZ0 + 4, Material.CHISELED_QUARTZ_BLOCK);
+    }
     /** Казино, алкомаркет и нормальная улица между ними и ПВЗ. Сам ПВЗ и склад не трогает. */
     public void buildAnnex() {
         fill(-2, OY - 1, -17, 28, CEIL + 4, 2, Material.AIR);
@@ -420,7 +440,7 @@ public final class PvzBuild {
     public boolean[] walk;
 
     public void computeGrid() {
-        gx0 = Math.min(xMin - 7, -1); gz0 = CZ0 - 1;      // вместе с казино и алкомаркетом
+        gx0 = Math.min(xMin - 7, BX0 - 1); gz0 = CZ0 - 1;      // вместе с казино и алкомаркетом
         gw = dockWallX() + 32 - gx0 + 1;
         gh = zMax + 2 - gz0 + 1;
         walk = new boolean[gw * gh];

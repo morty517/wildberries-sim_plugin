@@ -118,7 +118,11 @@ aliases:
 
 **Куда падает лишнее:** `/pvz casino no-inv-drop casino` (на счёт), `drop-one` (на пол одной штукой), `drop-all` (на пол по стаку), `drop-nuke` (по стаку и во все стороны). Недобранное через 5 минут, после рестарта или падения сервера возвращается на счёт. `/pvz casino vacuum` собирает все изумруды с пола.
 
-**Личный счёт:** если выигрыш не влез в карманы, остаток падает на счёт (виден в табло). Ставки и покупки берут сначала из карманов, потом со счёта. Снять или положить: настройки смены в последнем слоте. Воры до счёта не дотягиваются, коллекторы и штрафы — да.
+**Банк «Козёл и сыновья»** слева от казино:
+- *Карта* (25 изумрудов). На неё падает всё, что не влезло в карманы; ставки и покупки берут сначала из карманов, потом с карты. Без карты лишнее лежит замороженным, но не пропадает.
+- *Банкомат* у входа: снять не больше 64 в день, положить не больше 128. Выигрыши из казино в лимит не идут.
+- *Кредиты* в любой момент, на тех же условиях, что у менеджера.
+- *Биржа*: козлокоин (обеспечен козлом, бывают рывки) и акции Вайлдбериз (тянутся к рейтингу ПВЗ, падают от взрывов, потопов, козла и забастовок). Цена меняется каждые 10 секунд, комиссия 1%, крупная сделка сама двигает цену.
 
 **Ещё:**
 - Подписи ячеек висят на уровне глаз на торцах рядов, со стороны поперечных проходов: сверху колонки (`13-18`), снизу буквы рядов со стрелками (`<А  Б>`), какой ряд слева, какой справа.
@@ -133,6 +137,6 @@ aliases:
 
 **Команды:** `/pvz` — на смену, `/pvz leave` — уйти. Админ: `/pvz open | close | customer [spawn <n> | ponos] | vandalism [n] | hack | flood | boom | thief | school | credit | collectors | loan <n> | zarplata | goat | osha | blackout | nointernet | strike | inspect | angry | truck | stock | info | orders | reset | emeralds <ник> <n>`, `/world pvz`.
 
-**Настройки** (`pvz:` в config.yml, новые дописываются сами): day-minutes, night-minutes, wave-size, patience-seconds, truck-idle-seconds, truck-seconds-per-trip, truck-idle-fine, inspection-minutes, pocket-seconds, osha-norm, osha-fine, events, event-minutes, no-show-chance, wage-strike-chance, wage, flood-chance, boom-chance, boom-twice-chance, thief-chance, queue-tired-minutes, queue-tired-penalty, credit-offer-chance, loan-interest, loan-collectors, fragile-chance, fragile-break-chance, prices (цена каждого уровня каждой прокачки), warehouse-rows, warehouse-sections. `join-mode: pvz` — всех новых сразу на смену.
+**Настройки** (`pvz:` в config.yml, новые дописываются сами): day-minutes, night-minutes, wave-size, patience-seconds, truck-idle-seconds, truck-seconds-per-trip, truck-idle-fine, inspection-minutes, pocket-seconds, osha-norm, osha-fine, events, event-minutes, no-show-chance, wage-strike-chance, wage, flood-chance, boom-chance, boom-twice-chance, thief-chance, queue-tired-minutes, queue-tired-penalty, credit-offer-chance, card-price, atm-withdraw-per-day, atm-deposit-per-day, loan-interest, loan-collectors, fragile-chance, fragile-break-chance, prices (цена каждого уровня каждой прокачки), warehouse-rows, warehouse-sections. `join-mode: pvz` — всех новых сразу на смену.
 Если поменять размеры склада, ПВЗ перестроится при старте (структура вставится заново, изменения внутри мира затрутся).
 Прокачка и рейтинг хранятся в `pvz.yml`; посылки после рестарта сервера сбрасываются.

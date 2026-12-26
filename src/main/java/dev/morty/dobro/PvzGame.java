@@ -98,6 +98,7 @@ public final class PvzGame implements Listener {
         PAYKEY = new NamespacedKey(pl, "pvz_payout");
         this.casino = new Casino(this);
         this.booze = new Booze(this);
+        this.bankHouse = new BankHouse(this);
         load();
     }
     final Casino casino;
@@ -105,10 +106,18 @@ public final class PvzGame implements Listener {
     // ================================================================ касса: общая бочка под стойкой
     private static final String ANNEX = "a1";
     private String annex = "";
+    private static final String BANKV = "b1";
+    private String bankBuilt = "";
+    final BankHouse bankHouse;
     private int cashSaved;
     private TextDisplay cashSign;
     /** Казино, алкомаркет и улица достраиваются один раз, склад и посылки при этом не трогаем. */
     public void ensureAnnex(boolean rebuilt) {
+        if (rebuilt || !BANKV.equals(bankBuilt)) {
+            b.buildBank();
+            bankBuilt = BANKV;
+            pl.getLogger().info("ПВЗ: построил банк у казино");
+        }
         if (!rebuilt && ANNEX.equals(annex)) return;
         b.buildAnnex();
         annex = ANNEX;
@@ -239,7 +248,7 @@ public final class PvzGame implements Listener {
     private void load() {
         YamlConfiguration y = YamlConfiguration.loadConfiguration(file);
         rating = y.getDouble("rating", 4.0);
-        served = y.getInt("served"); returns = y.getInt("returns"); cancelled = y.getInt("cancelled"); debt = y.getInt("debt"); day = y.getInt("day"); refusals = y.getInt("wage-refusals"); loan = y.getInt("loan"); loanVisit = y.getInt("loan-visit"); casino.profit = y.getInt("casino"); cashSaved = y.getInt("cash"); annex = y.getString("annex", "");
+        served = y.getInt("served"); returns = y.getInt("returns"); cancelled = y.getInt("cancelled"); debt = y.getInt("debt"); day = y.getInt("day"); refusals = y.getInt("wage-refusals"); loan = y.getInt("loan"); loanVisit = y.getInt("loan-visit"); casino.profit = y.getInt("casino"); cashSaved = y.getInt("cash"); annex = y.getString("annex", ""); bankBuilt = y.getString("bank-built", ""); bankHouse.load(y);
         if (y.isConfigurationSection("bank")) for (String k : y.getConfigurationSection("bank").getKeys(false)) try { bank.put(UUID.fromString(k), y.getInt("bank." + k)); } catch (Exception ignored) { }
         dropMode = y.getString("drop-mode", "casino");
         if (y.isConfigurationSection("airborne")) for (String k : y.getConfigurationSection("airborne").getKeys(false)) try { bankAdd(UUID.fromString(k), y.getInt("airborne." + k)); pl.getLogger().info("ПВЗ: вернул на счёт " + y.getInt("airborne." + k) + " с прошлой выплаты"); } catch (Exception ignored) { }
@@ -249,7 +258,7 @@ public final class PvzGame implements Listener {
     }
     public void save() {
         YamlConfiguration y = new YamlConfiguration();
-        y.set("rating", rating); y.set("served", served); y.set("returns", returns); y.set("cancelled", cancelled); y.set("debt", debt); y.set("day", day); y.set("wage-refusals", refusals); y.set("loan", loan); y.set("loan-visit", loanVisit); y.set("casino", casino.profit); y.set("cash", cashCount() + customers.stream().mapToInt(c -> c.stolen).sum()); y.set("annex", annex);
+        y.set("rating", rating); y.set("served", served); y.set("returns", returns); y.set("cancelled", cancelled); y.set("debt", debt); y.set("day", day); y.set("wage-refusals", refusals); y.set("loan", loan); y.set("loan-visit", loanVisit); y.set("casino", casino.profit); y.set("cash", cashCount() + customers.stream().mapToInt(c -> c.stolen).sum()); y.set("annex", annex); y.set("bank-built", bankBuilt); bankHouse.save(y);
         y.set("dirty", !broken.isEmpty() || !flooded.isEmpty());   // упали посреди бедствия — при старте ПВЗ перестроится
         y.set("drop-mode", dropMode);
         for (var e : airborne.entrySet()) y.set("airborne." + e.getKey(), e.getValue());
@@ -466,16 +475,19 @@ public final class PvzGame implements Listener {
         to.playSound(to.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 1f, 1.2f);
         to.sendActionBar(Component.text(msg + (toDebt > 0 ? " (−" + toDebt + " в счёт штрафов)" : ""), NamedTextColor.GREEN));
     }
+    int dayNow() { return day; }
+    double ratingNow() { return rating; }
+    boolean hasCard(Player p) { return bankHouse.cards.contains(p.getUniqueId()); }
     // ---- личный счёт: сюда падает всё, что не влезло в карманы. Тратится сам, когда карманы пустые ----
     final Map<UUID, Integer> bank = new HashMap<>();
     int bankOf(Player p) { return bank.getOrDefault(p.getUniqueId(), 0); }
     void bankAdd(UUID u, int n) { if (n > 0) bank.put(u, (int) Math.min(1_000_000_000L, (long) bank.getOrDefault(u, 0) + n)); }
-    private int bankTake(Player p, int n) {
+    int bankTake(Player p, int n) {
         int got = Math.max(0, Math.min(n, bankOf(p))), rest = bankOf(p) - got;
         if (rest > 0) bank.put(p.getUniqueId(), rest); else bank.remove(p.getUniqueId());
         return got;
     }
-    private static int pocketRoom(Player p) {
+    static int pocketRoom(Player p) {
         int room = 0;
         for (ItemStack it : p.getInventory().getStorageContents()) room += it == null || it.getType().isAir() ? 64 : it.isSimilar(new ItemStack(Material.EMERALD)) ? Math.max(0, 64 - it.getAmount()) : 0;
         return room;
@@ -486,7 +498,7 @@ public final class PvzGame implements Listener {
         for (int left = hand; left > 0; left -= 64) p.getInventory().addItem(new ItemStack(Material.EMERALD, Math.min(64, left)));
         if (n <= hand) return;
         bankAdd(p.getUniqueId(), n - hand);
-        p.sendMessage(Component.text("[ПВЗ] В карманы не влезло " + (n - hand) + ", положил на твой счёт. Там " + bankOf(p) + ". Снять: настройки смены в последнем слоте", NamedTextColor.GOLD));
+        p.sendMessage(Component.text("[БАНК] В карманы не влезло " + (n - hand) + (hasCard(p) ? ", упало на карту. Там " + bankOf(p) : ", лежит у нас замороженным. Всего " + bankOf(p) + ". Откройте карту: банк слева от казино"), NamedTextColor.GOLD));
         save();
     }
     // ---- куда падает выигрыш, который не влез в карманы ----
@@ -589,9 +601,9 @@ public final class PvzGame implements Listener {
     int takeEmeralds(Player p, int n) {
         if (n <= 0) return 0;
         int got = pocketTake(p, n);
-        return got + bankTake(p, n - got);
+        return got + (hasCard(p) ? bankTake(p, n - got) : 0);   // без карты счёт заморожен
     }
-    private int pocketTake(Player p, int n) {
+    int pocketTake(Player p, int n) {
         int left = 0;
         if (n > 0) for (ItemStack it : p.getInventory().removeItem(new ItemStack(Material.EMERALD, n)).values()) left += it.getAmount();
         return n - left;
@@ -1879,6 +1891,7 @@ public final class PvzGame implements Listener {
         placeAuthorSign();
         casino.build();
         booze.build();
+        bankHouse.build();
         spawnHelpers();
         b.placeReturnChests();
         b.powerCut(false, R); b.forceLights(false);
@@ -2020,7 +2033,7 @@ public final class PvzGame implements Listener {
         if (stuck > 0) lines.add(Component.text("Помочь распаковать: " + stuck, NamedTextColor.RED));
         lines.add(Component.text("Очередь: " + customers.stream().filter(c -> c.st == CS.QUEUE || c.st == CS.WALK_IN).count() + " · ★ " + fmt(rating), NamedTextColor.GRAY));
         if (debt > 0) lines.add(Component.text("Штрафы: " + debt, NamedTextColor.RED));
-        for (Player p : players()) if (bankOf(p) > 0) lines.add(Component.text("Счёт " + p.getName() + ": " + bankOf(p), NamedTextColor.GREEN));
+        for (Player p : players()) if (bankOf(p) > 0) lines.add(Component.text((hasCard(p) ? "Карта " : "Заморожено ") + p.getName() + ": " + bankOf(p), hasCard(p) ? NamedTextColor.GREEN : NamedTextColor.AQUA));
         if (nextTired > 0) lines.add(Component.text("ОЧЕРЕДЬ УСТАЛА: ★ вниз", NamedTextColor.RED));
         if (loan > 0) lines.add(Component.text("КРЕДИТ: " + loan + (loan > collectorsAt() ? " ☠" : ""), loan > collectorsAt() ? NamedTextColor.DARK_RED : NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
         for (int i = 0; i < 15; i++) {
@@ -2061,6 +2074,7 @@ public final class PvzGame implements Listener {
         casino.tick(now);
         payoutTick();
         booze.tick(now);
+        bankHouse.tick(now);
         if (now % 20 == 9) updateCash();
     }
 
@@ -2072,6 +2086,7 @@ public final class PvzGame implements Listener {
         String no = paused(); if (no != null) return no;
         if (floodStart >= 0) return "Уже топит";
         floodStart = now;
+        bankHouse.news(bankHouse.wb, -0.05, "ПВЗ ушёл под воду");
         shout("ПОТОП", "сверху кто-то забыл закрыть кран", NamedTextColor.BLUE, Sound.AMBIENT_UNDERWATER_ENTER, 0.7f);
         broadcast(Component.text("[ПВЗ] Нас топят! За минуту зальёт до потолка. Работаем вплавь", NamedTextColor.BLUE));
         return "Потоп пошёл";
@@ -2181,6 +2196,7 @@ public final class PvzGame implements Listener {
                 p.setVelocity(p.getLocation().toVector().subtract(c.toVector()).setY(0).normalize().multiply(1.4 * (1 - d / 10)).setY(0.6));
             }
         }
+        bankHouse.news(bankHouse.wb, -0.08, "у ПВЗ взорвался склад");
         shout("БАБАХ", "минус " + barrels + " бочек", NamedTextColor.RED, Sound.ENTITY_GENERIC_EXPLODE, 0.6f);
         broadcast(Component.text("[ПВЗ] Кусок склада взорвался к хренам собачьим. Бочек: " + barrels + ", посылок раскидало: " + parcels + ". Через минуту само отстроится", NamedTextColor.RED));
         pl.getLogger().info("ПВЗ взрыв: блоков " + hit.size() + ", бочек " + barrels + ", посылок " + parcels);
@@ -2283,11 +2299,12 @@ public final class PvzGame implements Listener {
         bankerOut("ещё увидимся");
     }
     private void bankerOut(String s) { banker.label.text(Component.text(s, NamedTextColor.GRAY)); banker.goAway(() -> banker = null); }
-    int emeraldsOn(Player p) { return pocketOf(p) + bankOf(p); }
-    private int pocketOf(Player p) { int n = 0; for (ItemStack it : p.getInventory().getContents()) if (it != null && it.getType() == Material.EMERALD) n += it.getAmount(); return n; }
-    public static final class LoanHolder implements InventoryHolder { Inventory inv; @Override public Inventory getInventory() { return inv; } }
-    private void openLoan(Player p) {
+    int emeraldsOn(Player p) { return pocketOf(p) + (hasCard(p) ? bankOf(p) : 0); }
+    int pocketOf(Player p) { int n = 0; for (ItemStack it : p.getInventory().getContents()) if (it != null && it.getType() == Material.EMERALD) n += it.getAmount(); return n; }
+    public static final class LoanHolder implements InventoryHolder { Inventory inv; boolean office; @Override public Inventory getInventory() { return inv; } }
+    void openLoan(Player p, boolean office) {
         LoanHolder lh = new LoanHolder();
+        lh.office = office;
         Inventory inv = Bukkit.createInventory(lh, 27, Component.text("Кредит" + (loan > 0 ? " · должны " + loan : " · без справок")));
         lh.inv = inv;
         ItemStack pane = item(Material.GRAY_STAINED_GLASS_PANE, Component.text(" "), List.of());
@@ -2317,15 +2334,15 @@ public final class PvzGame implements Listener {
         p.playSound(p.getLocation(), Sound.ENTITY_PLAYER_LEVELUP, 0.8f, 1.5f);
         save();
     }
-    private void loanClick(Player p, int slot) {
+    private void loanClick(Player p, int slot, boolean office) {
         if (slot == 22 && loan > 0) {
             repay(p);
             Bukkit.getScheduler().runTask(pl, () -> p.closeInventory());
-            if (banker != null && !banker.out) bankerOut("приятно иметь дело");
+            if (!office && banker != null && !banker.out) bankerOut("приятно иметь дело");
             return;
         }
         if (slot < 11 || slot >= 11 + LOANS.length) return;
-        if (banker == null || banker.out) { Bukkit.getScheduler().runTask(pl, () -> p.closeInventory()); return; }
+        if (!office && (banker == null || banker.out)) { Bukkit.getScheduler().runTask(pl, () -> p.closeInventory()); return; }
         if (loan >= collectorsAt()) { p.sendActionBar(Component.text("С вашей кредитной историей только к коллекторам", NamedTextColor.RED)); return; }
         int n = LOANS[slot - 11];
         loan += n;
@@ -2334,7 +2351,8 @@ public final class PvzGame implements Listener {
         broadcast(Component.text("[ПВЗ] " + p.getName() + " взял кредит " + n + " на всех. Общий долг " + loan, NamedTextColor.GOLD));
         save();
         Bukkit.getScheduler().runTask(pl, () -> p.closeInventory());
-        bankerOut("поздравляю, вы в рабстве");
+        if (!office) bankerOut("поздравляю, вы в рабстве");
+        else if (loanVisit == 0 || loan == n) loanVisit = day;
     }
 
     // ---- коллекторы ----
@@ -2765,6 +2783,7 @@ public final class PvzGame implements Listener {
         List<String> ex = new ArrayList<>(List.of(EXCUSES));
         Collections.shuffle(ex, R);
         broadcast(Component.text("[ПВЗ] " + msg, NamedTextColor.RED));
+        bankHouse.news(bankHouse.wb, -0.04, "помощники ПВЗ не вышли на смену");
         for (Helper h : new ArrayList<>(helpers)) {
             dropWork(h);
             helpers.remove(h);
@@ -2946,6 +2965,8 @@ public final class PvzGame implements Listener {
         if (a != null) a.setBaseValue(1.6);
         TextDisplay gl = label(goat, Component.text("КОЗЁЛ ПРОФСОЮЗА", NamedTextColor.DARK_RED).decorate(TextDecoration.BOLD), 0.8f);
         goatWalk = new Walker(goat, 0.2);
+        bankHouse.news(bankHouse.koz, 0.25, "козла видели живым, он громит ПВЗ");
+        bankHouse.news(bankHouse.wb, -0.06, "ПВЗ громит козёл");
         shout("ОНИ ПРИВЕЛИ КОЗЛА", "надо было платить", NamedTextColor.DARK_RED, Sound.ENTITY_GOAT_SCREAMING_PREPARE_RAM, 0.6f);
         goatWalk.go(QUEUE[0][0], QUEUE[0][1], () -> rampage(goatWalk, s -> gl.text(Component.text("БЕЕЕ", NamedTextColor.DARK_RED).decorate(TextDecoration.BOLD)), () -> { gl.remove(); goat.remove(); goat = null; goatWalk = null; }));
         return "Козёл пошёл";
@@ -3001,20 +3022,10 @@ public final class PvzGame implements Listener {
             if (n == cur) { ItemMeta m = it.getItemMeta(); m.setEnchantmentGlintOverride(true); it.setItemMeta(m); }
             inv.setItem(10 + n, it);
         }
-        inv.setItem(21, item(Material.CHEST, Component.text("Снять, сколько влезет", NamedTextColor.GREEN).decorate(TextDecoration.BOLD), List.of()));
-        inv.setItem(22, item(Material.GOLD_BLOCK, Component.text("Твой счёт: " + bankOf(p), NamedTextColor.GOLD).decorate(TextDecoration.BOLD), List.of(
-                Component.text("сюда падает всё, что не влезло в карманы", NamedTextColor.GRAY), Component.text("ставки и покупки берут отсюда сами", NamedTextColor.GRAY), Component.text("воры до счёта не дотянутся. коллекторы — да", NamedTextColor.DARK_GRAY))));
-        inv.setItem(23, item(Material.HOPPER, Component.text("Положить всё из карманов", NamedTextColor.YELLOW).decorate(TextDecoration.BOLD), List.of()));
+        inv.setItem(22, item(hasCard(p) ? Material.NAME_TAG : Material.BARRIER, Component.text(hasCard(p) ? "Карта «Козёл Голд»: " + bankOf(p) : "Карты нет" + (bankOf(p) > 0 ? ", в банке заморожено " + bankOf(p) : ""), NamedTextColor.GOLD).decorate(TextDecoration.BOLD), List.of(
+                Component.text(hasCard(p) ? "ставки и покупки берут отсюда сами" : "открыть можно в банке, слева от казино", NamedTextColor.GRAY), Component.text("снять и положить: банкомат у входа в банк", NamedTextColor.GRAY), Component.text("воры до карты не дотянутся. коллекторы — да", NamedTextColor.DARK_GRAY))));
     }
     private void settingsClick(Player p, Inventory inv, int slot) {
-        if (slot == 21 || slot == 23) {
-            if (slot == 21) credit(p, bankTake(p, pocketRoom(p)));
-            else bankAdd(p.getUniqueId(), pocketTake(p, pocketOf(p)));
-            save();
-            fillSettings(p, inv);
-            p.playSound(p.getLocation(), Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.7f, slot == 21 ? 1.3f : 0.8f);
-            return;
-        }
         if (slot < 10 || slot > 16) return;
         maxTasks.put(p.getUniqueId(), slot - 10);
         save();
@@ -3219,9 +3230,9 @@ public final class PvzGame implements Listener {
         if (e.equals(upgrader)) { openUpgrades(p); return true; }
         for (Helper h : helpers) if (h.v.equals(e)) { if (demanding()) openWages(p); else openRole(p, h); return true; }
         if (goat != null && goat.equals(e)) { p.sendActionBar(Component.text("Козёл не ведёт переговоров", NamedTextColor.RED)); return true; }
-        if (casino.click(p, e) || booze.click(p, e)) return true;
+        if (casino.click(p, e) || booze.click(p, e) || bankHouse.click(p, e)) return true;
         if (e.getScoreboardTags().contains("pvz_collector")) { p.sendActionBar(Component.text("Коллектор не разговаривает. Бей (ЛКМ) или беги", NamedTextColor.RED)); return true; }
-        if (banker != null && banker.v.equals(e)) { if (!banker.out) openLoan(p); return true; }
+        if (banker != null && banker.v.equals(e)) { if (!banker.out) openLoan(p, false); return true; }
         if (school != null && school.v.equals(e)) {
             if (!school.here) return true;
             if (++school.clicks >= 3) { schoolOut("кринж, ты убил вайб"); broadcast(Component.text("[ПВЗ] " + p.getName() + " отжал колонку. Тишина...", NamedTextColor.GREEN)); }
@@ -3258,7 +3269,8 @@ public final class PvzGame implements Listener {
             return;
         }
         if (h instanceof SettingsHolder) { e.setCancelled(true); if (e.getClickedInventory() == top) settingsClick(p, top, e.getRawSlot()); return; }
-        if (h instanceof LoanHolder) { e.setCancelled(true); if (e.getClickedInventory() == top) loanClick(p, e.getRawSlot()); return; }
+        if (h instanceof BankHouse.BankHolder bk) { e.setCancelled(true); if (e.getClickedInventory() == top) bankHouse.menuClick(p, bk, e.getRawSlot()); return; }
+        if (h instanceof LoanHolder lo) { e.setCancelled(true); if (e.getClickedInventory() == top) loanClick(p, e.getRawSlot(), lo.office); return; }
         if (h instanceof Casino.BetHolder bh) { e.setCancelled(true); if (e.getClickedInventory() == top) casino.menuClick(p, bh, e.getRawSlot()); return; }
         if (h instanceof Booze.ShopHolder) { e.setCancelled(true); if (e.getClickedInventory() == top) booze.shopClick(p, e.getRawSlot()); return; }
         if (h instanceof WageHolder) { e.setCancelled(true); if (e.getClickedInventory() == top) wageClick(p, e.getRawSlot()); return; }
@@ -3312,7 +3324,7 @@ public final class PvzGame implements Listener {
     public void onDrag(InventoryDragEvent e) {
         if (!(e.getWhoClicked() instanceof Player p) || !p.getWorld().equals(w)) return;
         Inventory top = e.getView().getTopInventory();
-        if (top.getHolder(false) instanceof LoanHolder || top.getHolder(false) instanceof Casino.BetHolder || top.getHolder(false) instanceof Booze.ShopHolder || top.getHolder(false) instanceof SettingsHolder || top.getHolder(false) instanceof WageHolder || top.getHolder(false) instanceof UpHolder || top.getHolder(false) instanceof RoleHolder || top.getHolder(false) instanceof UnpackHolder) { e.setCancelled(true); return; }
+        if (top.getHolder(false) instanceof BankHouse.BankHolder || top.getHolder(false) instanceof LoanHolder || top.getHolder(false) instanceof Casino.BetHolder || top.getHolder(false) instanceof Booze.ShopHolder || top.getHolder(false) instanceof SettingsHolder || top.getHolder(false) instanceof WageHolder || top.getHolder(false) instanceof UpHolder || top.getHolder(false) instanceof RoleHolder || top.getHolder(false) instanceof UnpackHolder) { e.setCancelled(true); return; }
         if (top.getLocation() != null && b.isCash(top.getLocation().getBlock()) && e.getOldCursor().getType() != Material.EMERALD && e.getRawSlots().stream().anyMatch(i -> i < top.getSize())) { e.setCancelled(true); return; }
         if (top.getHolder(false) instanceof TrailerHolder && !isReturn(e.getOldCursor()) && e.getRawSlots().stream().anyMatch(i -> i < top.getSize())) { e.setCancelled(true); return; }
         Bukkit.getScheduler().runTask(pl, () -> syncTop(top, p));
@@ -3376,7 +3388,7 @@ public final class PvzGame implements Listener {
     public void forceAngry() {
         for (Customer c : customers) if (c.st == CS.AT_COUNTER || c.st == CS.QUEUE || c.st == CS.WALK_IN) { c.angry2 = true; c.patienceOverride = 15; c.counterSince = now; return; }
     }
-    public void resetProgress() { lvl.clear(); rating = 4.0; served = returns = cancelled = debt = day = 0; strike = false; wageUntil = 0; refusals = 0; loan = 0; bank.clear(); casino.profit = 0; casino.updateSigns(); for (Helper h : helpers) { for (Order o : h.carrying) putToCell(o); h.label.remove(); h.v.remove(); } for (Customer c : customers) c.claimedBy = null; helpers.clear(); save(); }
+    public void resetProgress() { lvl.clear(); rating = 4.0; served = returns = cancelled = debt = day = 0; strike = false; wageUntil = 0; refusals = 0; loan = 0; bank.clear(); bankHouse.reset(); casino.profit = 0; casino.updateSigns(); for (Helper h : helpers) { for (Order o : h.carrying) putToCell(o); h.label.remove(); h.v.remove(); } for (Customer c : customers) c.claimedBy = null; helpers.clear(); save(); }
     /** Для тестов: где лежит посылка заказа клиента у кассы. */
     public String debugOrders() {
         StringBuilder sb = new StringBuilder();

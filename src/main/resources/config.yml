@@ -77,6 +77,10 @@ pvz:
   payout-stacks-per-tick: 400   # сколько стаков вылетает за тик в drop-all и drop-nuke
   # --- касса ---
   thief-chance: 0.01         # шанс, что клиент после распаковки полезет в кассу
+  # --- банк ---
+  card-price: 25
+  atm-withdraw-per-day: 64
+  atm-deposit-per-day: 128
   # --- кредит ---
   credit-offer-chance: 0.35  # шанс, что сегодня зайдёт менеджер, если долга нет
   loan-interest: 0.10        # проценты каждое утро
