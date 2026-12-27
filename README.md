@@ -140,3 +140,9 @@ aliases:
 **Настройки** (`pvz:` в config.yml, новые дописываются сами): day-minutes, night-minutes, wave-size, patience-seconds, truck-idle-seconds, truck-seconds-per-trip, truck-idle-fine, inspection-minutes, pocket-seconds, osha-norm, osha-fine, events, event-minutes, no-show-chance, wage-strike-chance, wage, flood-chance, boom-chance, boom-twice-chance, thief-chance, queue-tired-minutes, queue-tired-penalty, credit-offer-chance, card-price, atm-withdraw-per-day, atm-deposit-per-day, loan-interest, loan-collectors, fragile-chance, fragile-break-chance, prices (цена каждого уровня каждой прокачки), warehouse-rows, warehouse-sections. `join-mode: pvz` — всех новых сразу на смену.
 Если поменять размеры склада, ПВЗ перестроится при старте (структура вставится заново, изменения внутри мира затрутся).
 Прокачка и рейтинг хранятся в `pvz.yml`; посылки после рестарта сервера сбрасываются.
+
+## Лицензия
+
+Код: [GPL-3.0](LICENSE), © 2026 morty517. Можно брать, менять и выкладывать, но свою версию тоже открывайте под GPL-3.0.
+
+Постройка пункта выдачи (`src/main/resources/pickup_point_*.nbt`) принадлежит ItsLittleRen (Snezhf), GPL на неё не распространяется. Хотите взять её отдельно, спросите автора.
